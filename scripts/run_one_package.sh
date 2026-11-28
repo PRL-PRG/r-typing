@@ -51,6 +51,9 @@ esac
 if [ -n "${FUN_TIMEOUT:-}" ]; then
     OPTS+=(--timeout "$FUN_TIMEOUT")
 fi
+if [ -n "${FUN_MEM_LIMIT:-}" ] && [ "$FUN_MEM_LIMIT" != 0 ]; then
+    OPTS+=(--memory-limit "$FUN_MEM_LIMIT")
+fi
 # PRELUDE: the files of signatures, separated by spaces. Without a prelude
 # every base R function is unbound; skip a file rather than fail when running
 # against a checkout that does not have it.

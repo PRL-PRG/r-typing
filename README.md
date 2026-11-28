@@ -38,6 +38,7 @@ This runs the full pipeline: **download → extract → typecheck → results**.
 | `MODES` | `strict gradual` | Modes each package is checked in |
 | `TS_LIB_DIR` | tree-sitter lib path | Appended to `LD_LIBRARY_PATH` |
 | `FUN_TIMEOUT` | `30` | Per-definition timeout, native and R (seconds) |
+| `FUN_MEM_LIMIT` | `2` | Per-definition memory limit, native and R (GB): how much one definition may grow the checker's heap. A definition that exceeds it is stopped and reported as a timeout (its `limit` is `memory` in the JSONL report). `0` disables it; raise it on a machine with more memory |
 | `MEMFREE` | `4G` | GNU parallel starts no new run while less than this is free, and kills the youngest run when free memory drops below half of it. Big runs (vctrs peaks near 8 GB with `CHECKER_OCAMLRUNPARAM`, 16 GB without) then run one after the other. |
 | `RETRIES` | `3` | How many times a run killed that way is started again. A run that never finishes is recorded with exit code 137; `work/typecheck.joblog` lists every run. |
 | `CHECKER_OCAMLRUNPARAM` | `o=40,s=16M` | `OCAMLRUNPARAM` of the checker only: a GC that collects sooner (OCaml's default `space_overhead` is 120), which halves vctrs' peak memory, and a larger minor heap (128 MB), which wins back the time that costs; empty for OCaml's defaults |
@@ -63,6 +64,7 @@ Examples:
 ```bash
 make FALLBACK=none               # no C-signature fallback (FALLBACK=all: for every function)
 make FUN_TIMEOUT=60              # longer per-definition timeout
+make FUN_MEM_LIMIT=8             # higher per-definition memory limit (e.g. on prl1e)
 make MODES=strict                # strict runs only
 make CHECKER_OPTS='--debug'      # pass arbitrary flags
 ```

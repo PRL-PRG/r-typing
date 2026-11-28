@@ -17,6 +17,12 @@ TYPESHED    ?= $(firstword $(wildcard $(abspath r-typeshed) $(abspath ../r-types
 NPROC       := $(shell nproc)
 TIMEOUT     := 6000
 FUN_TIMEOUT ?= 30
+# How much one definition may grow the checker's heap, in GB (tyr's
+# --memory-limit): beyond it, the definition is stopped and reported as a
+# timeout. A few definitions grow it by 4-5 GB within their 30 s, enough for
+# four runs to fill a 16 GB runner. Raise it on a bigger machine; 0 or empty
+# disables it.
+FUN_MEM_LIMIT ?= 2
 
 # Memory. vctrs alone peaks near 14 GB, and its strict and gradual runs start
 # together. GNU parallel starts no new run while less than MEMFREE is free,
@@ -107,7 +113,7 @@ FUZZ_UNSAFE ?= 0
 # The harness: the image's, or the tyr checkout's.
 FUZZ_HARNESS ?= $(or $(TYR_FUZZ_HARNESS),$(TYPR_FUZZ_HARNESS),$(TYR_DIR)/fuzz)
 
-export CHECKER_DIR CHECKER CHECKER_OCAMLRUNPARAM PRELUDE TYPESHED TS_LIB_DIR FUN_TIMEOUT CHECKER_OPTS PERF PERF_OPTS RUN_TIMEOUT MEM_LIMIT_MB
+export CHECKER_DIR CHECKER CHECKER_OCAMLRUNPARAM PRELUDE TYPESHED TS_LIB_DIR FUN_TIMEOUT FUN_MEM_LIMIT CHECKER_OPTS PERF PERF_OPTS RUN_TIMEOUT MEM_LIMIT_MB
 export LLM LLM_MODES LLM_OPTS LLM_CACHE
 export LIBRARY FUZZ FUZZ_SAMPLES FUZZ_SEED FUZZ_CALL_TIMEOUT FUZZ_RUN_TIMEOUT FUZZ_MEM_MB FUZZ_SANDBOX FUZZ_UNSAFE FUZZ_HARNESS
 

@@ -1013,6 +1013,14 @@ common_style <- function() {
     '.ep-breakdown code { font-family: "JetBrains Mono", monospace; font-size: .8rem; }',
     '.func-list { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }',
     '.func-list h3 { font-family: "JetBrains Mono", monospace; font-size: 1rem; margin-bottom: .25rem; }',
+    '.func-list { scroll-margin-top: 6rem; }',
+    '.func-list:target { outline: 2px solid var(--accent); outline-offset: 2px; }',
+    '.func-list h3 a.fn-name { color: inherit; text-decoration: none; }',
+    '.func-list h3 a.fn-name:hover { text-decoration: underline; }',
+    '.func-list h3 a.fn-copy { color: var(--muted); text-decoration: none; margin-left: .3rem; opacity: .35; }',
+    '.func-list h3:hover a.fn-copy, .func-list h3 a.fn-copy:focus { opacity: 1; }',
+    '.func-list h3 a.fn-copy:hover { color: var(--accent); }',
+    '.func-list h3 a.fn-copy.copied::after { content: " copied"; font-size: .75rem; color: var(--good); }',
     '.type-sig { font-family: "JetBrains Mono", monospace; font-size: .85rem; color: var(--text); white-space: pre-wrap; word-break: break-word; }',
     '.type-sig .ovl { background: #dbeafe; border-radius: 3px; padding: 0 .15rem; box-decoration-break: clone; -webkit-box-decoration-break: clone; }',
     '.type-sig .ovl-alt { background: #fef3c7; }',
@@ -2249,11 +2257,15 @@ render_function_block <- function(pkg, r, g = NULL, is_entry = FALSE, entry_conv
   fuzz_attr <- if (is.null(fuzz)) "" else sprintf(' data-fuzz="%s"', fuzz_state(fuzz$rows))
   # An id for links to this card (pkg/<pkg>.html#<anchor>).
   if (!is.null(anchor)) fuzz_attr <- paste0(fuzz_attr, sprintf(' id="%s"', esc(anchor)))
+  # With an anchor, the name links to the card and a symbol copies that link.
+  name_html <- if (is.null(anchor)) esc(name) else
+    sprintf('<a class="fn-name" href="#%1$s" title="link to this function">%2$s</a><a class="fn-copy" href="#%1$s" title="copy the link to this function" aria-label="copy the link to this function">#</a>',
+            esc(anchor), esc(name))
   hh <- c(hh, sprintf('<div class="func-list" data-side="%s" data-status="%s" data-status-g="%s" data-unbound="%s" data-unbound-kind="%s" data-entry="%s" data-conv="%s" data-name="%s" data-changed="%s" data-empty-ret="%s" data-any-arg="%s" data-llm="%s"%s><h3>%s %s%s%s%s%s%s%s%s%s</h3>',
     esc(r$side), esc(status), esc(status_g), esc(unbound),
     esc(if (nzchar(unbound)) r$unbound_kind else ""),
     entry_attr, esc(conv_attr), esc(tolower(name)), changed_attr, empty_attr, any_attr,
-    esc(llm_outcome), fuzz_attr, esc(name),
+    esc(llm_outcome), fuzz_attr, name_html,
     status_html,
     if (is_entry) ' <span class="badge badge-entry">entry</span>' else '',
     conv_badges,
@@ -2372,6 +2384,7 @@ render_function_block <- function(pkg, r, g = NULL, is_entry = FALSE, entry_conv
 # defined by a `function` (not an alias), with their source and a link to
 # their card.
 r_anchor <- function(name) paste0("r-", gsub("[^A-Za-z0-9._-]", "_", name))
+c_anchor <- function(name) paste0("c-", gsub("[^A-Za-z0-9._-]", "_", name))
 fotd_env <- new.env(parent = emptyenv())
 fotd_env$functions <- list()
 package_version <- function(pkg) {
@@ -2561,6 +2574,8 @@ write_package_page <- function(pkg) {
     if (nrow(rows) > 0) {
       ord <- order(match(rows$status, STATUS_ORDER), rows$function_name)
       rows <- rows[ord, , drop = FALSE]
+      # As for R definitions, a name that identifies its card gets an anchor.
+      unique_c <- !(rows$function_name %in% rows$function_name[duplicated(rows$function_name)])
       for (i in seq_len(nrow(rows))) {
         r <- rows[i, ]
         is_ep <- r$function_name %in% ep_set
@@ -2568,7 +2583,8 @@ write_package_page <- function(pkg) {
           is_entry = is_ep,
           entry_conv = if (is_ep) ep_conv_for(ep_tbl, r$function_name) else character(),
           snip = source_snippet(pkg, r$function_name),
-          change = baseline_change(r), fuzz = fuzz_for(r$function_name, "native")))
+          change = baseline_change(r), fuzz = fuzz_for(r$function_name, "native"),
+          anchor = if (unique_c[i]) c_anchor(r$function_name)))
       }
     }
     # Functions that existed in the baseline but are gone now (status change:
@@ -2641,6 +2657,14 @@ write_package_page <- function(pkg) {
     '    d.scrollIntoView({ block: "nearest", behavior: "smooth" });',
     '  }));',
     '})();',
+    '// The # next to a function name copies the link to its card.',
+    'document.querySelectorAll("a.fn-copy").forEach(a => a.addEventListener("click", e => {',
+    '  e.preventDefault();',
+    '  history.replaceState(null, "", a.getAttribute("href"));',
+    '  const done = () => { a.classList.add("copied"); setTimeout(() => a.classList.remove("copied"), 1500); };',
+    '  // Without clipboard access, the link is left in the address bar.',
+    '  if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(done, () => {});',
+    '}));',
     '(function () {',
     '  const ep = document.getElementById("flt-ep"); // null without native code',
     '  const stat = {};',

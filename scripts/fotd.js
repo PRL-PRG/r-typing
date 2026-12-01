@@ -6,7 +6,10 @@
 //   thumbs up (approvedByReactions).
 // - writeFeatured() / postChanges(): the Pipeline (ci.yml). Lists the
 //   functions featured so far, for scripts/fotd_changes.R, then comments the
-//   changes it finds on their issues and reopens them.
+//   changes it finds on their issues and reopens them. An issue with the
+//   unstable label (a function whose printed type changes from run to run
+//   without its meaning changing, e.g. its where clauses) is left alone when
+//   only its type changed: only a change of status is commented on it.
 //
 // The settings (assignees, labels, the dashboard's URL) are in
 // .github/function-of-the-day.yml. An issue names its function in a hidden
@@ -36,6 +39,7 @@ function readConfig(path = CONFIG) {
   config.labels ??= [];
   config.label ??= 'function-of-the-day';
   config.changed_label ??= 'type-changed';
+  config.unstable_label ??= 'fotd-unstable';
   if (!config.dashboard) throw new Error(`${path}: no dashboard URL`);
   config.dashboard = config.dashboard.replace(/\/*$/, '/');
   return config;
@@ -346,8 +350,16 @@ async function postChanges({ github, context, core, path }) {
   if (out.broken) { core.warning(`Functions of the day: ${out.reason}`); return; }
   const featured = new Map((await featuredIssues(github, context, config)).map(f => [f.issue, f]));
   await ensureLabel(github, context, config.changed_label, 'd93f0b', "The featured function's type changed since");
+  await ensureLabel(github, context, config.unstable_label, 'bfd4f2',
+                    'Its type changes without its meaning changing: only status changes are commented');
+  let skipped = 0;
   for (const c of out.changes) {
     const params = { owner: context.repo.owner, repo: context.repo.repo, issue_number: c.issue };
+    if (c.type_only && featured.get(c.issue)?.labels.includes(config.unstable_label)) {
+      core.info(`Functions of the day: #${c.issue} is ${config.unstable_label}, its type change is not commented.`);
+      skipped++;
+      continue;
+    }
     // The types scripts/fotd_changes.R tagged, on several lines.
     const body = c.body
       .replace(/```type\n([^\n]*)\n```/g, (_, t) => fenced(formatType(t)))
@@ -357,7 +369,8 @@ async function postChanges({ github, context, core, path }) {
     if (featured.get(c.issue)?.state === 'closed')
       await github.rest.issues.update({ ...params, state: 'open' });
   }
-  core.notice(`Functions of the day: ${out.changes.length} changed.`);
+  core.notice(`Functions of the day: ${out.changes.length} changed` +
+              (skipped ? `, ${skipped} of them (type only) not commented: ${config.unstable_label}.` : '.'));
 }
 
 module.exports = { readConfig, daily, writeFeatured, postChanges, issueBody, formatType, typeDiff, approvedByReactions };

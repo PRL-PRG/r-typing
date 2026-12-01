@@ -4,7 +4,8 @@ name: Function of the day
 # both modes, never featured before (scripts/fotd.js; settings in
 # .github/function-of-the-day.yml). The previous days' issues that only got
 # thumbs up are closed, but those a type change reopened; the others are left
-# for a human to close. The Pipeline comments later changes on them (ci.yml).
+# for a human to close. The Pipeline comments later changes on them (ci.yml),
+# but the type-only changes of those labelled fotd-unstable.
 on:
   schedule:
     # 05:47 UTC, then every 3 hours until 17:47 UTC. GitHub starts scheduled

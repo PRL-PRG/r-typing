@@ -6,8 +6,11 @@
 #
 # featured.json: [{"issue": 12, "package": "vctrs", "name": "vec_slice"}, ...],
 # the functions the issues are about. out.json: {"broken": false, "reason":
-# null, "changes": [{"issue": 12, "body": "<markdown>"}, ...]}: one comment
-# per function whose status, type, error or timeout changed in a mode.
+# null, "changes": [{"issue": 12, "body": "<markdown>", "type_only": false},
+# ...]}: one comment per function whose status, type, error or timeout
+# changed in a mode. type_only: only its type changed, its status the same
+# (typed or fallback) in every mode, which an issue labelled as unstable
+# does not get commented (scripts/fotd.js).
 #
 # A broken run (most functions changing status at once, or missing, as when
 # every package crashed) would comment on every issue twice: it is reported
@@ -113,15 +116,18 @@ changes <- list()
 for (f in featured) {
   pkg <- f$package; name <- f$name
   parts <- character()
+  type_only <- TRUE
   for (mode in c("strict", "gradual")) {
     was <- row_of(prev, pkg, name, mode)
     if (is.null(was)) next   # not in the baseline (e.g. its package crashed): nothing to compare
     now <- row_of(cur, pkg, name, mode)
     if (is.null(now)) {
       parts <- c(parts, sprintf("**%s**: no longer in the results (renamed, removed, or its package did not finish).", mode))
+      type_only <- FALSE
       next
     }
     if (same(was, now)) next
+    if (!(identical(was$status, now$status) && has_type(was) && has_type(now))) type_only <- FALSE
     parts <- c(parts, paste0(sprintf("**%s**: %s → **%s** (%s, was %s)\n\nWas:\n%s\n\nNow:\n%s",
       mode, was$status, now$status, secs(now$timing_sec), secs(was$timing_sec), describe(was), describe(now)),
       type_diff(was, now)))
@@ -131,7 +137,7 @@ for (f in featured) {
                                          gsub("[^A-Za-z0-9._-]", "_", name)) else ""
   body <- paste0(sprintf("`%s::%s` changed in %s%s.\n\n", pkg, name, run_link, card),
                  paste(parts, collapse = "\n\n"))
-  changes[[length(changes) + 1L]] <- list(issue = f$issue, body = body)
+  changes[[length(changes) + 1L]] <- list(issue = f$issue, body = body, type_only = type_only)
 }
 message(sprintf("%d of %d functions of the day changed.", length(changes), length(featured)))
 write_out(changes)

@@ -14,5 +14,12 @@ assignees:
 # `pkg:<package>`. Missing labels are created.
 labels:
 
+# The label that keeps a later run from commenting on an issue, and reopening
+# it, when only the type of its function changed (its status, typed or
+# fallback, the same): for a function whose printed type is not stable from
+# run to run (e.g. a permutation of its where clauses). A change of status is
+# still commented. Created if missing.
+unstable_label: fotd-unstable
+
 # The deployed dashboard, where fotd.json is read and the issues link to.
 dashboard: https://prl-prg.github.io/r-typing/

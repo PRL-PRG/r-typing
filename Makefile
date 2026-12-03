@@ -61,8 +61,9 @@ TS_LIB_DIR  ?= /home/pierre/Documents/RLanguage/r-parser/core/tree-sitter/lib
 # it, keyed on the commits the image was built from and r-typeshed's): a
 # dependency is typed again at another version only, or after
 # `rm -rf $(TYPESHED_CACHE)`. DEPS_JOBS runs at a time, each assumed to need
-# DEPS_MEM_PER_JOB GB; a dependency's run is killed after
-# DEPS_PACKAGE_TIMEOUT seconds. The summary is at the end of work/deps.log.
+# DEPS_MEM_PER_JOB GB, and limited to DEPS_MEM_LIMIT GB of address space
+# (empty: the memory divided by DEPS_JOBS; 0: no limit); a dependency's run is
+# killed after DEPS_PACKAGE_TIMEOUT seconds. The summary is at the end of work/deps.log.
 RECURSIVE ?= 0
 TYPESHED_CACHE_DIR ?= $(abspath work/typeshed-cache)
 TYPESHED_CACHE := $(if $(filter 1,$(RECURSIVE)),$(TYPESHED_CACHE_DIR))
@@ -70,6 +71,7 @@ RECURSIVE_SCRIPT ?= $(firstword $(wildcard $(TYR_RECURSIVE_SCRIPT) $(abspath $(d
 DEPS_JOBS ?= $(NPROC)
 DEPS_MEM_PER_JOB ?= 4
 DEPS_PACKAGE_TIMEOUT ?= 3600
+DEPS_MEM_LIMIT ?=
 
 # Every package is checked once per mode: strict reports every unbound name,
 # gradual gives it the dyn type instead.
@@ -192,6 +194,7 @@ ifeq ($(RECURSIVE),1)
 		Rscript "$(RECURSIVE_SCRIPT)" --deps-only --tyr "$(abspath $(CHECKER))" \
 		$(if $(TYPESHED),--typeshed "$(TYPESHED)") --cache "$(TYPESHED_CACHE)" \
 		--jobs $(DEPS_JOBS) --mem-per-job $(DEPS_MEM_PER_JOB) \
+		$(if $(DEPS_MEM_LIMIT),--mem-limit $(DEPS_MEM_LIMIT)) \
 		--package-timeout $(DEPS_PACKAGE_TIMEOUT) --lib "$(abspath $(LIBRARY))" -- \
 		$(foreach p,$(PRELUDE),--prelude "$(abspath $(p))") \
 		$(if $(FUN_TIMEOUT),--timeout $(FUN_TIMEOUT)) \

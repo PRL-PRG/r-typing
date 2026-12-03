@@ -67,6 +67,12 @@ done
 if [ -n "${TYPESHED:-}" ] && [ -d "$TYPESHED" ]; then
     OPTS+=(--typeshed "$TYPESHED")
 fi
+# TYPESHED_CACHE: the signatures `make deps` inferred for the dependencies
+# (RECURSIVE=1), after TYPESHED's: tyr merges them per function, the
+# hand-written ones first.
+if [ -n "${TYPESHED_CACHE:-}" ] && [ -d "$TYPESHED_CACHE/packages" ]; then
+    OPTS+=(--typeshed "$TYPESHED_CACHE")
+fi
 
 # The LLM fallback (LLM=provider:model): asks a model for a signature of the
 # definitions inference fails on, in the modes of LLM_MODES (gradual only by

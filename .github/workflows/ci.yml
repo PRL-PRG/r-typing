@@ -118,6 +118,27 @@ jobs:
         if: env.FUZZ == '1'
         run: make install
 
+      # The signatures inferred for the dependencies (make deps, RECURSIVE=1),
+      # kept across runs. They change with the commits the image was built
+      # from (tyr, and its submodules: an update of Rsem or NativeSem builds
+      # an image at the same tyr commit; Rsem holds the prelude) and with
+      # r-typeshed, whence the key. Within a key, a dependency is typed again
+      # at another version only.
+      - name: Key of the inferred signatures
+        id: typeshed-cache
+        run: |
+          shas="${TYR_SHA:-unknown}-${RSEM_SHA:-unknown}-${NATIVESEM_SHA:-unknown}-${RSTT_SHA:-unknown}"
+          echo "key=typeshed-cache-$shas-$(git -C r-typeshed rev-parse HEAD 2>/dev/null || echo none)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the inferred signatures
+        uses: actions/cache@v4
+        with:
+          path: work/typeshed-cache/packages
+          key: ${{ steps.typeshed-cache.outputs.key }}
+
+      - name: Type the dependencies
+        run: make deps
+
       - name: Run type checker
         run: make typecheck
 

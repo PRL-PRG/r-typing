@@ -49,6 +49,28 @@ MEM_LIMIT_MB ?= 0
 
 TS_LIB_DIR  ?= /home/pierre/Documents/RLanguage/r-parser/core/tree-sitter/lib
 
+# Recursive typing (RECURSIVE=1; off by default until its cost is
+# measured): before the runs, `make deps` types the dependencies of all the
+# packages, each once, with tyr's scripts/recursive.R (--deps-only), the
+# hand-written signatures of TYPESHED first. Their signatures go to
+# TYPESHED_CACHE (in r-typeshed's layout), which every run then gets after
+# TYPESHED: the names a package imports from a dependency are typed. A
+# dashboard package that another depends on is typed there too, from its
+# sources. The cache is only written by `make deps`, so the runs of `make
+# typecheck` read it at the same time. It is kept across runs (CI restores
+# it, keyed on the commits the image was built from and r-typeshed's): a
+# dependency is typed again at another version only, or after
+# `rm -rf $(TYPESHED_CACHE)`. DEPS_JOBS runs at a time, each assumed to need
+# DEPS_MEM_PER_JOB GB; a dependency's run is killed after
+# DEPS_PACKAGE_TIMEOUT seconds. The summary is at the end of work/deps.log.
+RECURSIVE ?= 0
+TYPESHED_CACHE_DIR ?= $(abspath work/typeshed-cache)
+TYPESHED_CACHE := $(if $(filter 1,$(RECURSIVE)),$(TYPESHED_CACHE_DIR))
+RECURSIVE_SCRIPT ?= $(firstword $(wildcard $(TYR_RECURSIVE_SCRIPT) $(abspath $(dir $(CHECKER))../scripts/recursive.R) $(TYR_DIR)/scripts/recursive.R))
+DEPS_JOBS ?= $(NPROC)
+DEPS_MEM_PER_JOB ?= 4
+DEPS_PACKAGE_TIMEOUT ?= 3600
+
 # Every package is checked once per mode: strict reports every unbound name,
 # gradual gives it the dyn type instead.
 MODES ?= strict gradual
@@ -113,11 +135,11 @@ FUZZ_UNSAFE ?= 0
 # The harness: the image's, or the tyr checkout's.
 FUZZ_HARNESS ?= $(or $(TYR_FUZZ_HARNESS),$(TYPR_FUZZ_HARNESS),$(TYR_DIR)/fuzz)
 
-export CHECKER_DIR CHECKER CHECKER_OCAMLRUNPARAM PRELUDE TYPESHED TS_LIB_DIR FUN_TIMEOUT FUN_MEM_LIMIT CHECKER_OPTS PERF PERF_OPTS RUN_TIMEOUT MEM_LIMIT_MB
+export CHECKER_DIR CHECKER CHECKER_OCAMLRUNPARAM PRELUDE TYPESHED TYPESHED_CACHE TS_LIB_DIR FUN_TIMEOUT FUN_MEM_LIMIT CHECKER_OPTS PERF PERF_OPTS RUN_TIMEOUT MEM_LIMIT_MB
 export LLM LLM_MODES LLM_OPTS LLM_CACHE
 export LIBRARY FUZZ FUZZ_SAMPLES FUZZ_SEED FUZZ_CALL_TIMEOUT FUZZ_RUN_TIMEOUT FUZZ_MEM_MB FUZZ_SANDBOX FUZZ_UNSAFE FUZZ_HARNESS
 
-.PHONY: all download extract install typecheck results snapshot webpage dashboard discover build-checker trends clean clean-results perf-report
+.PHONY: all download extract install deps typecheck results snapshot webpage dashboard discover build-checker trends clean clean-results perf-report
 
 all: results
 
@@ -156,8 +178,34 @@ ifeq ($(FUZZ),1)
 work/.typecheck_done: work/.install_done
 endif
 
+# --- Type the dependencies (RECURSIVE=1) ---
+# From CHECKER_DIR, as run_one_package.sh: NativeSem looks for types/ among
+# the ancestors of the working directory. The dependencies' runs get the
+# options of a strict run (the script keeps those that change what is
+# checked: prelude, limits, fallback).
+work/.deps_done: work/.extract_done $(CHECKER)
+ifeq ($(RECURSIVE),1)
+	@test -n "$(RECURSIVE_SCRIPT)" || { echo "RECURSIVE=1: tyr's scripts/recursive.R not found (RECURSIVE_SCRIPT)"; exit 1; }
+	@mkdir -p "$(TYPESHED_CACHE)"
+	cd "$(CHECKER_DIR)" && OCAMLRUNPARAM="$(CHECKER_OCAMLRUNPARAM)" \
+		LD_LIBRARY_PATH="$(TS_LIB_DIR)$${LD_LIBRARY_PATH:+:$$LD_LIBRARY_PATH}" \
+		Rscript "$(RECURSIVE_SCRIPT)" --deps-only --tyr "$(abspath $(CHECKER))" \
+		$(if $(TYPESHED),--typeshed "$(TYPESHED)") --cache "$(TYPESHED_CACHE)" \
+		--jobs $(DEPS_JOBS) --mem-per-job $(DEPS_MEM_PER_JOB) \
+		--package-timeout $(DEPS_PACKAGE_TIMEOUT) --lib "$(abspath $(LIBRARY))" -- \
+		$(foreach p,$(PRELUDE),--prelude "$(abspath $(p))") \
+		$(if $(FUN_TIMEOUT),--timeout $(FUN_TIMEOUT)) \
+		$(if $(filter-out 0,$(FUN_MEM_LIMIT)),--memory-limit $(FUN_MEM_LIMIT)) \
+		$(CHECKER_OPTS) $(abspath work/sources)/* > "$(abspath work/deps.log)" 2>&1 \
+		|| { echo "make deps failed:"; tail -20 work/deps.log; exit 1; }
+	@sed -n '/^Dependencies of/,$$p' work/deps.log
+endif
+	touch $@
+
+deps: work/.deps_done
+
 # --- Run type checker ---
-work/.typecheck_done: work/.extract_done $(CHECKER)
+work/.typecheck_done: work/.extract_done work/.deps_done $(CHECKER)
 	@mkdir -p work/raw_output
 	@bash scripts/record_checker_version.sh "$(CHECKER_DIR)" work
 	@git -C "$(TYPESHED)" rev-parse HEAD > work/typeshed_version.txt 2>/dev/null || echo none > work/typeshed_version.txt
